@@ -9,13 +9,13 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.view.ViewGroup
 import android.text.InputType
 import android.view.Gravity
-import android.graphics.drawable.GradientDrawable
 import androidx.core.view.WindowCompat
 import android.widget.PopupMenu
 import androidx.appcompat.app.AlertDialog
@@ -28,10 +28,12 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.chaquo.python.PyObject
@@ -73,7 +75,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Dark status-bar icons, so they show on the white top bar even when the phone is in dark mode
+        enableEdgeToEdge(SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         setContentView(R.layout.activity_main)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
@@ -99,11 +103,7 @@ class MainActivity : AppCompatActivity() {
         input.minLines = 3
         input.maxLines = 6
         input.gravity = Gravity.TOP or Gravity.START          // text starts at the top left of the box
-        input.background = GradientDrawable().apply {          // a light rounded border, so the box is easy to see
-            setColor(Color.WHITE)
-            setStroke(3, Color.parseColor("#9575CD"))
-            cornerRadius = 16f
-        }
+        input.background = getDrawable(R.drawable.answer_box)  // light gray rounded border, blue while typing
         input.setHorizontallyScrolling(false)
         input.imeOptions = EditorInfo.IME_ACTION_SEND
         input.setRawInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
@@ -290,19 +290,21 @@ class MainActivity : AppCompatActivity() {
         val end = text.length
         if (end > 0) {
             when (style) {
-                "section" -> {    // e.g. "--- Past medical history ---": dark blue, bold, bigger
+                // Bold shows as IBM Plex SemiBold (the heaviest weight in res/font).
+                "section" -> {    // e.g. "--- Past medical history ---": blue, bold, bigger
                     line.setSpan(StyleSpan(Typeface.BOLD), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     line.setSpan(RelativeSizeSpan(1.2f), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    line.setSpan(ForegroundColorSpan(Color.parseColor("#1A237E")), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    line.setSpan(ForegroundColorSpan(getColor(R.color.blue)), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                "question" -> {   // every question title: purple and bold, so it stands out from the options
+                "question" -> {   // every question title: black and bold, so it stands out from the options
                     line.setSpan(StyleSpan(Typeface.BOLD), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     line.setSpan(RelativeSizeSpan(1.1f), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    line.setSpan(ForegroundColorSpan(Color.parseColor("#6A1B9A")), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    line.setSpan(ForegroundColorSpan(getColor(R.color.text)), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                "red_flag" -> {
+                "red_flag" -> {   // red on a light red background
                     line.setSpan(StyleSpan(Typeface.BOLD), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    line.setSpan(ForegroundColorSpan(Color.parseColor("#B71C1C")), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    line.setSpan(ForegroundColorSpan(getColor(R.color.red_flag)), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    line.setSpan(BackgroundColorSpan(getColor(R.color.red_flag_bg)), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 "summary" -> line.setSpan(StyleSpan(Typeface.BOLD), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
@@ -310,6 +312,8 @@ class MainActivity : AppCompatActivity() {
         log.append(line)
         logScroll.post { logScroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     private fun clearChoices() {
         choiceBox.removeAllViews()
@@ -339,22 +343,32 @@ class MainActivity : AppCompatActivity() {
             val label = pair.getString(1)
             val button = Button(this)
             button.isAllCaps = false
+            button.background = getDrawable(if (kind == "red_flag") R.drawable.red_flag_button else R.drawable.option_button)
+            button.backgroundTintList = null
+            button.stateListAnimator = null    // flat, no shadow
+            button.setTextColor(getColor(R.color.text))
+            button.typeface = ResourcesCompat.getFont(this, R.font.ibm_plex_sans_medium)
+            button.textSize = 16f
+            button.minHeight = dp(if (kind == "options") 48 else 56)
+            button.setPadding(dp(16), dp(10), dp(16), dp(10))
             button.text = if (kind == "options") "$sendText. $label" else label
             if (kind == "options") {
+                button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT)
             } else {
                 button.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
+            (button.layoutParams as LinearLayout.LayoutParams).setMargins(dp(4), dp(4), dp(4), dp(4))
             button.setOnClickListener {
                 if (kind == "options" && multi) {
                     // Multi-choice: tapping adds or removes the number; Send sends them all ("2,9").
                     if (pickedNumbers.contains(sendText)) {
                         pickedNumbers.remove(sendText)
-                        button.alpha = 1.0f
+                        button.isSelected = false    // back to white
                     } else {
                         pickedNumbers.add(sendText)
-                        button.alpha = 0.5f
+                        button.isSelected = true     // light blue with a blue outline
                     }
                     input.setText(pickedNumbers.joinToString(","))
                 } else {
