@@ -337,6 +337,12 @@ class MainActivity : AppCompatActivity() {
         }
         // Options go one per row (labels can be long); Yes / No style buttons go side by side.
         choiceBox.orientation = if (kind == "options") LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        // "Which part of the abdomen": options 1-9 shown as a 3x3 body grid, placed by order (not by label)
+        val abdomenGrid = kind == "options" && isAbdomenQuestion(buttons)
+        var gridRow: LinearLayout? = null
+        if (abdomenGrid) {
+            choiceBox.addView(gridHeader())
+        }
         for (i in 0 until buttons.length()) {
             val pair = buttons.getJSONArray(i)
             val sendText = pair.getString(0)
@@ -359,6 +365,23 @@ class MainActivity : AppCompatActivity() {
             } else {
                 button.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
+            if (abdomenGrid && i < 9) {
+                val term = label.substringAfter(" - ", "")
+                val text = SpannableString("$sendText. ${gridNames[i]}" + if (term.isEmpty()) "" else "\n$term")
+                val firstLine = text.indexOf('\n').let { if (it < 0) text.length else it }
+                text.setSpan(StyleSpan(Typeface.BOLD), 0, firstLine, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (firstLine < text.length) {
+                    text.setSpan(RelativeSizeSpan(0.8f), firstLine, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    text.setSpan(ForegroundColorSpan(getColor(R.color.text_secondary)), firstLine, text.length,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                button.text = text
+                button.typeface = ResourcesCompat.getFont(this, R.font.ibm_plex_sans)  // bold span -> SemiBold
+                button.gravity = Gravity.CENTER
+                button.minHeight = dp(64)
+                button.setPadding(dp(6), dp(8), dp(6), dp(8))
+                button.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            }
             (button.layoutParams as LinearLayout.LayoutParams).setMargins(dp(4), dp(4), dp(4), dp(4))
             button.setOnClickListener {
                 if (kind == "options" && multi) {
@@ -375,7 +398,16 @@ class MainActivity : AppCompatActivity() {
                     sendAnswer(sendText)
                 }
             }
-            choiceBox.addView(button)
+            if (abdomenGrid && i < 9) {
+                if (i % 3 == 0) {
+                    gridRow = LinearLayout(this)
+                    gridRow.isBaselineAligned = false
+                    choiceBox.addView(gridRow)
+                }
+                gridRow!!.addView(button)
+            } else {
+                choiceBox.addView(button)
+            }
         }
         choiceScroll.visibility = View.VISIBLE
         // Long lists (e.g. 52 complaints) scroll inside a box of at most about a third of the screen.
@@ -387,6 +419,31 @@ class MainActivity : AppCompatActivity() {
             choiceScroll.layoutParams = params
             choiceScroll.scrollTo(0, 0)
         }
+    }
+
+    // Grid positions as the CHW sees the patient facing them: column 1 is the patient's right.
+    private val gridNames = listOf("Upper right", "Upper middle", "Upper left", "Middle right", "Middle",
+        "Middle left", "Lower right", "Lower middle", "Lower left")
+
+    private fun isAbdomenQuestion(buttons: JSONArray): Boolean {
+        val starts = listOf("Upper", "Upper", "Upper", "Middle", "Middle", "Middle", "Lower", "Lower", "Lower")
+        return buttons.length() >= 9 && starts.indices.all { buttons.getJSONArray(it).getString(1).startsWith(starts[it]) }
+    }
+
+    private fun gridHeader(): LinearLayout {
+        val header = LinearLayout(this)
+        header.setPadding(dp(4), dp(4), dp(4), 0)
+        for ((text, gravity) in listOf("PATIENT'S RIGHT" to Gravity.START, "PATIENT'S LEFT" to Gravity.END)) {
+            val side = TextView(this)
+            side.text = text
+            side.gravity = gravity
+            side.textSize = 12f
+            side.setTextColor(getColor(R.color.text_secondary))
+            side.typeface = ResourcesCompat.getFont(this, R.font.ibm_plex_sans_medium)
+            side.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            header.addView(side)
+        }
+        return header
     }
 
     // Back: undo the last answer. The Python side replays the visit without it (visit_replay.py).
