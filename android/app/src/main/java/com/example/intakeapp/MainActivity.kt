@@ -21,6 +21,7 @@ import android.widget.PopupMenu
 import androidx.appcompat.app.AlertDialog
 import android.widget.LinearLayout
 import org.json.JSONArray
+import org.json.JSONObject
 //----- end of Lia's code -----
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -62,6 +63,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var noButton: Button
     private val pickedNumbers = mutableListOf<String>()   // multi-choice: numbers tapped so far
     private var running: String? = null    // "run_visit", "run_test_cases", or null when nothing runs
+    private lateinit var cardUi: CardUi    // round 3: the card screens (CardUi.kt)
     //----- end of Lia's code -----
 
     // MedPsy lives here. "Load model" copies it in from a file the user picked (e.g. from Downloads).
@@ -134,6 +136,24 @@ class MainActivity : AppCompatActivity() {
         }
         bridge = Python.getInstance().getModule("app_bridge")
         protocolFolder = copyProtocolsToPhone()
+        //----- Lia's code: the card screens (round 3); they call back into the functions below -----
+        cardUi = CardUi(this, object : CardUi.Actions {
+            override fun send(text: String) = sendAnswer(text)
+            override fun back() = goBack()
+            override fun newVisit() = startVisit("run_visit")
+            override fun runTestCases() = startVisit("run_test_cases")
+            override fun loadModel() = pickModel.launch(arrayOf("*/*"))
+            override fun shareVisits() = this@MainActivity.shareVisits()   // MainActivity's own Share
+            override fun recentVisits(): String =
+                bridge.callAttr("recent_visits", File(filesDir, "visits").absolutePath).toString()
+            override fun summaryFor(path: String): String = bridge.callAttr("summary_for", path).toString()
+            override fun setClassic(classic: Boolean) {
+                cardUi.setClassic(classic)
+                showHome("")
+            }
+            override fun home() = showHome("")
+        })
+        //----- end of Lia's code -----
         showHome("")
     }
 
@@ -148,6 +168,13 @@ class MainActivity : AppCompatActivity() {
             "Run test cases: the phone plays TC01-TC05 from the answer sheet by itself (a few minutes).\n" + modelStatus
         prompt.text = if (message.isEmpty()) intro else message + "\n\n" + intro
         homeButtons.visibility = View.VISIBLE
+        //----- Lia's code: the card home screen (round 3) instead, unless the classic screen is chosen -----
+        if (cardUi.enabled) {
+            cardUi.showHome(message, modelFile.exists(), if (modelFile.exists())
+                "MedPsy ready (${modelFile.length() shr 20} MB). Tap to load another model file."
+                else "Not on this phone yet: pick the .gguf file from Downloads")
+        }
+        //----- end of Lia's code -----
     }
 
     // Copies the picked .gguf file into the app (about a minute for 1.3 GB), then MedPsy is used offline.
@@ -177,7 +204,10 @@ class MainActivity : AppCompatActivity() {
                             if (copied - lastShown >= (50L shl 20)) {
                                 lastShown = copied
                                 val megabytes = copied shr 20
-                                runOnUiThread { prompt.text = "Copying the model... $megabytes MB" }
+                                runOnUiThread {
+                                    prompt.text = "Copying the model... $megabytes MB"
+                                    cardUi.busy("Copying the model... $megabytes MB")   // Lia's code: card screen
+                                }
                             }
                         }
                     }
@@ -233,8 +263,9 @@ class MainActivity : AppCompatActivity() {
 
     // pythonFunction: "run_visit" (a real visit) or "run_test_cases" (the phone plays the test cases itself)
     private fun startVisit(pythonFunction: String) {
-        //----- Lia's code: remember what is running, for the menu -----
+        //----- Lia's code: remember what is running, for the menu; the card screens start too (round 3) -----
         running = pythonFunction
+        cardUi.visitStarted(pythonFunction)
         //----- end of Lia's code -----
         homeButtons.visibility = View.GONE
         waitingForAnswer = false
@@ -259,6 +290,7 @@ class MainActivity : AppCompatActivity() {
                     //----- end of Lia's code -----
                     addToLog("\nSomething went wrong:\n$error")
                     homeButtons.visibility = View.VISIBLE
+                    if (cardUi.enabled) showHome("Something went wrong: $error")   // Lia's code: card screen
                 }
             }
         }, "visit", 64L * 1024 * 1024).start()
@@ -455,6 +487,7 @@ class MainActivity : AppCompatActivity() {
         clearChoices()
         input.setText("")
         prompt.text = "Going back..."
+        cardUi.busy("Going back...")   // Lia's code: card screen (round 3)
         bridge.callAttr("answer", "[[back]]")
     }
 
@@ -470,6 +503,8 @@ class MainActivity : AppCompatActivity() {
                 popup.menu.add(0, 3, 1, "Run test cases")
                 popup.menu.add(0, 4, 2, "Load model")
                 popup.menu.add(0, 5, 3, "Share visit files")
+                // Lia's code: switch between the card screens (round 3) and the classic screen
+                popup.menu.add(0, 6, 4, if (cardUi.enabled) "Classic screen" else "Card screen")
             }
         }
         popup.setOnMenuItemClickListener { item ->
@@ -479,6 +514,7 @@ class MainActivity : AppCompatActivity() {
                 3 -> startVisit("run_test_cases")
                 4 -> pickModel.launch(arrayOf("*/*"))
                 5 -> shareVisits()
+                6 -> { cardUi.setClassic(cardUi.enabled); showHome("") }   // Lia's code: switch screens
             }
             true
         }
@@ -494,6 +530,7 @@ class MainActivity : AppCompatActivity() {
                 clearChoices()
                 input.setText("")
                 prompt.text = "Ending the visit..."
+                cardUi.busy("Ending the visit...")   // Lia's code: card screen (round 3)
                 bridge.callAttr("answer", "[[end]]")
             }
             .setNegativeButton("Keep going", null)
@@ -541,6 +578,25 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
+        // Round 3: Python sends the whole screen for this question. The card screens draw it; the classic
+        // screen takes its kind / buttons / multi and draws the round 1 buttons, as before.
+        fun askCard(question: String, specJson: String) {
+            if (cardUi.enabled) {
+                runOnUiThread {
+                    prompt.text = question.trim()
+                    waitingForAnswer = true
+                    cardUi.render(specJson)
+                }
+            } else {
+                val spec = JSONObject(specJson)
+                askWith(question, spec.getString("kind"), spec.getJSONArray("buttons").toString(), spec.getBoolean("multi"))
+            }
+        }
+
+        fun summaryCards(json: String) {
+            runOnUiThread { cardUi.summaryReady(json) }
+        }
         //----- end of Lia's code -----
 
         fun ask(question: String) {
@@ -558,6 +614,9 @@ class MainActivity : AppCompatActivity() {
                 //----- end of Lia's code -----
                 prompt.text = "Finished. Saved on the phone:\n$savedPath"
                 homeButtons.visibility = View.VISIBLE
+                // Lia's code: the summary cards (round 3), or the card home screen if there is no summary
+                val visitOnCards = cardUi.showingVisit
+                if (!cardUi.visitFinished() && visitOnCards) showHome("Finished. Saved on the phone.")
             }
         }
     }

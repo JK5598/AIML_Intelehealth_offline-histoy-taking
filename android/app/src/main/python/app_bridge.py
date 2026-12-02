@@ -47,9 +47,10 @@ class PhoneConsole:
             return reply
         #----- end of Lia's code -----
         while True:
-            #----- Lia's code: send the buttons that fit this question (options, Yes/No, or none for typing) -----
-            kind, buttons, multi = self.state.buttons_for(prompt)
-            self.screen.askWith(prompt, kind, json.dumps(buttons), multi)
+            #----- Lia's code: send the screen that fits this question (round 1 buttons, round 3 cards) -----
+            # Card layout (round 3): the whole screen for this question (title, options, chips, red flags...).
+            # It also holds kind / buttons / multi, so the classic screen can still draw its buttons from it.
+            self.screen.askCard(prompt, json.dumps(self.state.screen_for(prompt), ensure_ascii=False))
             #----- end of Lia's code -----
             reply = self.answers.get().strip()   # wait until the CHW taps Send / Skip / an option button
             #----- Lia's code: one clean line: line breaks (e.g. from pasting) and double spaces become one space -----
@@ -131,7 +132,7 @@ def run_visit(screen, protocol_folder, save_folder, model_path):
     try:
         while True:
             current_console.replay = list(current_console.history)
-            current_console.state = screen_ui.ScreenState()
+            current_console.state = screen_ui.ScreenState(screen_ui.section_questions(protocol_folder))
             try:
                 visit = main.run_visit(current_console, mapper, protocol_folder)
                 break
@@ -157,7 +158,21 @@ def run_visit(screen, protocol_folder, save_folder, model_path):
     path = os.path.join(save_folder, "visit_" + time.strftime("%Y%m%d_%H%M%S") + ".json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(visit, f, indent=2, ensure_ascii=False)
+    #----- Lia's code: the summary as cards (round 3), shown when the visit finishes -----
+    screen.summaryCards(json.dumps(screen_ui.summary_cards(visit), ensure_ascii=False))
+    #----- end of Lia's code -----
     screen.finished(path)
+
+
+#----- Lia's code: for the home screen (round 3): recent visits, and the summary cards of a saved visit -----
+def recent_visits(save_folder):
+    return json.dumps(screen_ui.recent_visits(save_folder), ensure_ascii=False)
+
+
+def summary_for(path):
+    with open(path, encoding="utf-8") as f:
+        return json.dumps(screen_ui.summary_cards(json.load(f)), ensure_ascii=False)
+#----- end of Lia's code -----
 
 
 def run_test_cases(screen, protocol_folder, save_folder, model_path):
