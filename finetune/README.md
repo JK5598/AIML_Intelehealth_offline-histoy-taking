@@ -27,7 +27,7 @@ Labels first, words second, so every label is known by design:
    one the patient denies, only denials, a plain "no", or a vague answer that matches nothing. 473 targets.
 2. Claude (the AI assistant) wrote one patient sentence for each target, in everyday words, usually *not* copying
    the option label. 30% are longer "opening stories" with the answer hidden among other details.
-   463 sentences kept (10 odd protocol items skipped). File: `sentences.jsonl`.
+   468 sentences kept (5 odd protocol items skipped, where the "options" are really follow-up fields such as "Since" and "Treatment"). File: `sentences.jsonl`.
 3. `build_examples.py` runs the **app's own `AIMapper` code** with a "teacher" in place of the model, so the prompts
    are exactly what the app sends. Each sentence becomes several examples: map mode, story mode, the yes/no
    double-check (right answers get "yes", one wrong option gets "no"), and the same words checked against a

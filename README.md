@@ -1,6 +1,33 @@
-# Offline history-taking prototype (laptop version)
+# Offline history-taking app for Intelehealth (Group 6)
 
-A Python prototype of the history-taking module. It runs in a terminal on a laptop, fully offline once the files are downloaded. The goal is to get the logic and the AI prompts right on a laptop first, then port them to Android.
+An offline app that helps community health workers (CHWs) take a patient history. Intelehealth's protocols choose every question, a small medical AI (MedPsy-1.7B, fine-tuned) helps understand the patient's own words, and the CHW confirms every answer. The same Python files run in a terminal on a laptop and inside the Android app (`android/`). Everything runs fully offline once the files are downloaded.
+
+## Final version (frozen November 27, 2026)
+
+- **App:** the Android app, version 1.3 (Nov 30: visual redesign only, same code and results as the frozen version 1.2).
+- **Model:** fine-tuned MedPsy-1.7B, `medpsy-1.7b-unsloth-q4_k_m.gguf` (4-bit, 1.1 GB). It is too large for GitHub:
+  get it from the team's OneDrive, or rebuild it with `finetune/finetune_medpsy_unsloth.ipynb` (see `finetune/README.md`).
+  The original model is still linked under Setup below.
+- **Run it on a laptop:** `python main.py --protocols "$PROTOCOLS" --model medpsy-1.7b-unsloth-q4_k_m.gguf` (Setup and Run it below).
+- **Run it on a phone:** install the version 1.3 APK (team OneDrive) or build `android/` (see "Android app" below), then tap
+  **Load model** on the home screen and pick `medpsy-1.7b-unsloth-q4_k_m.gguf`. The app copies it in once and then works offline.
+- **The rest of this README is the project's working log in date order.** Earlier sections use the original MedPsy model.
+
+### Final results (summary only)
+
+| Test | Result |
+|---|---|
+| Fine-tuning holdout: 490 AI steps from 10 complaints never used in training (4-bit file) | 69.6% correct before fine-tuning, 94.3% after |
+| Our 15 test cases (Nov 26 to 27) | 98.4% of key facts captured, diagnosis reachable in 15 of 15, 0 wrong facts |
+| Real phone (Galaxy Z Flip 7, TC01 to TC05, Nov 27) | 131 of 134 answers identical to the laptop, 2.1 to 3.6 min of AI time per visit |
+| Dr. Verma's 10 unseen cases (Nov 30, run once on the frozen app) | 97.6% of key facts (original model 95.4%), diagnosis reachable in 10 of 10, 0 wrong facts, no Emergent or Immediate flag missed, false alarms in 2 of 10, wrong AI suggestions 56 to 15, 7 of 10 visits under 20 min (estimated), triage matched hers in 4 of 10 |
+
+Dr. Verma's cases are private: their texts and detailed results are not in this repository.
+
+**Main limits:** the fine-tuning sentences were written by an AI in one style; the patient and the CHW in the tests are
+simulated and the records were judged by Claude (spot-checked by Lia); the red-flag rules are not clinician-checked;
+the app records history only, with no vital signs or tests, which explains most triage misses; English only; the FHIR
+export (bonus) was not finished.
 
 ## Team and who did what
 
@@ -8,10 +35,10 @@ Group 6, AI-ML for Global Health (Dr. Luis Soenksen), Intelehealth design challe
 
 | Person | Main work |
 |---|---|
-| **Junewoo Koo** (June) | Laptop prototype: protocol walker (`intake.py`, `main.py`), MedPsy matching and story pre-fill (`ai_mapper.py`), "no" detection (`negation.py`), `?` explanations for CHWs (`explanations.py`), repeated history questions (`repeated_questions.py`). Evaluation loop (`evaluate_visits.py`, `sim_patient.py`, `judge.py`, answer sheets), red-flag labels for the test cases, merging everyone's code. Android app (`android/`, MedPsy on the phone). Project log. |
-| **Tuyet Nhu Tran Le** (Lia) | Model research (MedPsy, MedGemma, OctoMed). Multi-question intake (`intake_group.py`, `followup.py`, `--intake group`), comparing intake modes (`compare_intake_modes.py`), counting CHW inputs, "unsure / not answered" answers in the summary. Drafted Project Update 2. Independent spot-check of the evaluation judging (TC02, TC04). |
-| **Charles Creech** (Morrison) | Red-flag rules (`red_flags.py`): 78 rules from the Intelehealth Clinical Treatment Guidelines and WHO IITT, 4 urgency levels with sources, and the yes/no follow-up questions. |
-| **Yuqi Zhang** | The 5 test cases (TC01-TC05) chosen from the 190 teaching cases and their key-fact lists. Planned: physical-exam / ROS walk-through. |
+| **Junewoo Koo** (June) | Laptop prototype: protocol walker (`intake.py`, `main.py`), MedPsy matching and story pre-fill (`ai_mapper.py`), "no" detection (`negation.py`), `?` explanations for CHWs (`explanations.py`), repeated history questions (`repeated_questions.py`). Evaluation loop (`evaluate_visits.py`, `sim_patient.py`, `judge.py`, answer sheets), red-flag labels for the test cases, merging everyone's code. Android app (`android/`, MedPsy on the phone), version 1.2 and 1.3 APKs. Fine-tuning MedPsy-1.7B with LoRA (`finetune/`). Dr. Verma's 10 unseen cases: private answer sheets, the one-time validation run and its scoring. Project log. |
+| **Tuyet Nhu Tran Le** (Lia) | Model research (MedPsy, MedGemma, OctoMed). Multi-question intake (`intake_group.py`, `followup.py`, `--intake group`), comparing intake modes (`compare_intake_modes.py`), counting CHW inputs, "unsure / not answered" answers in the summary. Drafted Project Update 2. Independent spot-check of the evaluation judging (TC02, TC04). Phone runs on a Galaxy Z Flip 7 (original and fine-tuned model), hand-check of the fine-tuning data (with Morrison), and the abdomen body-position grid idea used in version 1.3. |
+| **Charles Creech** (Morrison) | Red-flag rules (`red_flags.py`): 78 rules from the Intelehealth Clinical Treatment Guidelines and WHO IITT, 4 urgency levels with sources, and the yes/no follow-up questions. Red-flag fixes from the new test cases (Nov 24). Hand-check of the fine-tuning data (with Lia). |
+| **Yuqi Zhang** | The 5 test cases (TC01-TC05) chosen from the 190 teaching cases and their key-fact lists. Reviews of the extra test cases (second review of TC06, TC07, TC09, TC14 and TC19, applied Nov 27). Checked the answer sheets and key facts for Dr. Verma's 10 unseen cases. |
 
 Sections in a shared file that a teammate wrote are marked in the code (for example `#----- Lia's code ... -----`).
 
@@ -224,7 +251,8 @@ run_info           not patient data: mapper, minutes, questions_asked, filled_fr
 - Photo steps (`camera`) are skipped.
 - The AI summary is only checked for red flags, not yet fact by fact.
 - No real syncing; the visit file just has `"synced": false`.
-- This is a laptop terminal app. The Android version comes next.
+- The Android app (`android/`) runs the same code; it was tested on an emulator and one real phone (Galaxy Z Flip 7) only, not on a low-cost phone.
+- The FHIR export (bonus) was not finished.
 - Explanations are English only, even with --language hi.
 - Multi-question intake (`--intake group`):
   - In the tests below, one group reply filled only about half of the questions; the rest needed a follow-up.
