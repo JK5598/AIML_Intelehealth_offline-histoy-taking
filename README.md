@@ -9,7 +9,7 @@ Group 6, AI-ML for Global Health (Dr. Luis Soenksen), Intelehealth design challe
 | Person | Main work |
 |---|---|
 | **Junewoo Koo** (June) | Laptop prototype: protocol walker (`intake.py`, `main.py`), MedPsy matching and story pre-fill (`ai_mapper.py`), "no" detection (`negation.py`), `?` explanations for CHWs (`explanations.py`), repeated history questions (`repeated_questions.py`). Evaluation loop (`evaluate_visits.py`, `sim_patient.py`, `judge.py`, answer sheets), red-flag labels for the test cases, merging everyone's code. Android app (`android/`, MedPsy on the phone). Project log. |
-| **Tuyet Nhu Tran Le** (Lia) | Model research (MedPsy, MedGemma, OctoMed). Multi-question intake (`intake_group.py`, `followup.py`, `--intake group`), comparing intake modes (`compare_intake_modes.py`), counting CHW inputs, "unsure / not answered" answers in the summary. Drafted Project Update 2. Independent spot-check of the evaluation judging (TC02, TC04). |
+| **Tuyet Nhu Tran Le** (Lia) | Model research (MedPsy, MedGemma, OctoMed). Multi-question intake (`intake_group.py`, `followup.py`, `--intake group`), comparing intake modes (`compare_intake_modes.py`), counting CHW inputs, "unsure / not answered" answers in the summary. Phone screens for the CHW: option buttons, smart Yes/No, Back button, and the card screens (`screen_ui.py`, `visit_replay.py`, `CardUi.kt`, marked parts of `MainActivity.kt` and `app_bridge.py`), with timed visits on a real phone. Drafted Project Update 2. Independent spot-check of the evaluation judging (TC02, TC04). |
 | **Charles Creech** (Morrison) | Red-flag rules (`red_flags.py`): 78 rules from the Intelehealth Clinical Treatment Guidelines and WHO IITT, 4 urgency levels with sources, and the yes/no follow-up questions. |
 | **Yuqi Zhang** | The 5 test cases (TC01-TC05) chosen from the 190 teaching cases and their key-fact lists. Planned: physical-exam / ROS walk-through. |
 
@@ -717,3 +717,87 @@ give exactly the expected flags. TC19 still needs the meningitis follow-up answe
 
 **Still open:** a real severity question for pain protocols that lack one would need an intake change, so it's
 left for after Dec 1. "About a week" for acute weakness is a team decision, not from IITT.
+
+<!----- Lia's section: phone screens for the CHW (Nov 22 to Dec 5, 2026) ----->
+## Phone screens for the CHW (November 22 to December 5, 2026)
+
+Written by Lia (branch `lia-code`). Goal: make the app quicker and safer for a CHW to use, **without changing
+what the visit asks or saves**. The screens only change how a question is shown and how an answer is entered:
+every button sends exactly what a CHW would have typed (`2`, `1,3`, `y`, `female`, ...), so the visit code
+(`main.py`, `intake.py`, `ai_mapper.py`, `red_flags.py`) is unchanged.
+
+**Round 1 and 2 (November 22 to 23):**
+- **Option buttons:** one button per option with its label, instead of reading a numbered list and typing the
+  number. On Nov 22 a wrong number was typed for the abdomen question (7 is Hypogastric, not Right Iliac
+  Fossa), which missed the appendicitis red flag; with labelled buttons this slip can't happen.
+- **Smart Yes / No:** Yes / No / Don't know buttons only on yes/no questions (the old fixed buttons did not
+  work for questions such as pregnancy status).
+- **Back button:** undoes the last answer. `visit_replay.py` replays the visit with the earlier answers, and
+  keeps the AI's earlier answers, so going back does not call MedPsy again. The menu (top left) can also end a
+  visit without saving it.
+- Bold coloured question titles, a bigger answer box with the cursor always ready, line breaks in typed
+  answers cleaned up.
+- **IntakeAppv2 test copy:** adding `app.copy=v2` to `android/local.properties` installs the app as
+  "IntakeAppv2" next to June's app, so a test build never replaces it.
+
+**Round 3: card screens (December 1 to 5),** following the team's redesign reference:
+- **Home:** "Start a patient visit" card, whether the on-device AI is ready, recent visits (tap one to see its
+  summary), and the testing tools (Run test cases, Load model, Share visit files, Classic screen).
+- **One question per screen** with a progress bar (Patient, History, Past history, Family) and a back arrow.
+  One-answer questions send on tap. Several-answer questions tick options, then "Next · 2 selected" sends them
+  (no numbers in the typing box). The abdomen question is a 3 x 3 body grid (patient's right / left). Every
+  question still has a box for the patient's own words.
+- **"Here's what I understood":** the patient's words in a bubble, the AI's picks as chips, and
+  "Not right / Looks right" buttons.
+- **Red flags** stay as a banner at the top of every screen once raised; possible red flags are shown in amber.
+- **Explain** shows the simple explanation of the question and its options on the card.
+- **Summary cards:** red flags first, chief complaint, the patient's own words, each answer, Denies,
+  Patient unsure, physical exam checklist, AI calls and time, and the full text summary.
+- **Run test cases** still uses the scrolling log, and menu > **Classic screen** switches back to the old layout.
+
+**Files:** `android/app/src/main/python/screen_ui.py` (what each screen shows, tested in Python),
+`android/app/src/main/python/visit_replay.py` (Back), `android/app/src/main/java/com/example/intakeapp/CardUi.kt`
+(draws the card screens), and parts of `MainActivity.kt`, `app_bridge.py` and `activity_main.xml` marked
+`Lia's code`.
+
+**Tests** (laptop, no phone needed; they play TC01-TC05 with the answer-sheet patient):
+```bash
+# Mac / Linux:
+python3 test_screen_ui.py . "<path to All Protocols (JSON)>"    # buttons match the options listed
+python3 test_back_button.py "<path to All Protocols (JSON)>"    # Back after every answer gives the same visit
+python3 test_card_screens.py "<path to All Protocols (JSON)>"   # every card screen (title, buttons, red flags, Explain, summary)
+# Windows (Anaconda Prompt): use "python" instead of "python3" and a Windows path, e.g.
+#   python test_card_screens.py "D:\...\protocols\v2\All Protocols (JSON)"
+```
+All three report `PROBLEMS: 0` (536 card screens checked, Back tried in 80 visits). The tests found one bug
+that is now fixed: the "--- Simple explanation ---" line after Explain was read as a new section, which
+changed the screen title and moved the progress bar back.
+
+**Timed visits on a real phone** (Samsung SM-F766U1, typed by Lia from the answer sheet, one visit per
+version, so the times depend on how each answer was typed):
+
+| Visit | Screen | Model | Time | CHW inputs | Appendicitis red flag |
+|---|---|---|---|---|---|
+| TC01, Nov 22 | old (type numbers) | base MedPsy-1.7B | 13.8 min | 43 | missed (wrong number typed) |
+| TC01, Nov 23 | round 1 buttons | base MedPsy-1.7B | 6.1 min | 35 | raised |
+| TC01, Nov 27 | round 1 buttons | fine-tuned MedPsy-1.7B | 8.6 min | 32 | raised |
+| TC01, Dec 5 | card screens | base MedPsy-1.7B | 6.0 min (9.6 min while screen-recording) | 35 (36 recorded run) | raised |
+| TC04, Nov 22 | old (type numbers) | base MedPsy-1.7B | 30.4 min | 80 | both flags raised |
+| TC04, Nov 23 | round 1 buttons | base MedPsy-1.7B | 16.2 min | 66 | both flags raised |
+
+Same model, same case: 13.8 min on the old screen and 6.0 min on the card screens. Screen-recording slowed
+the AI (median 3.6 s per AI call, against 2.6 s without recording). Over the whole TC01 visit the AI itself
+took about 1.5 min; the rest is the CHW reading and answering.
+
+**Visit logic unchanged:** Run test cases on the card-screen app (Dec 5, base MedPsy-1.7B) gave exactly the
+same answers, CHW inputs, AI calls and red flags in all 5 cases as the Nov 23 run before the card screens
+(TC01-TC05: 55, 61, 50, 89, 42 inputs). Keep the phone screen on during the run: when it went to sleep,
+TC04's AI time rose from about 5 to 15 min.
+
+**Still open:** on option questions, typing "not sure" is not taken as an answer, so the CHW has to tap Skip
+(then "Patient not sure"); a "Not sure" button on those cards would save a step. The patient's words for an
+answer saved as "patient unsure" are not kept in the record.
+
+**AI assistance:** the code for these screens was written with AI help under Lia's direction; Lia tested every
+round on her phone before it was pushed, and the visit logic was checked to be unchanged with Run test cases.
+<!----- end of Lia's section ----->
