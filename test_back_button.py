@@ -63,6 +63,11 @@ class FakeScreen:
     def finished(self, path): self.saved = path
     def ended(self, message): self.ended_message = message
 
+    def summaryCards(self, spec): self.cards = json.loads(spec)
+
+    def askCard(self, prompt, spec):
+        self.askWith(prompt, None, None, None)
+
     def askWith(self, prompt, kind, buttons, multi):
         if not self.script:
             raise RuntimeError("the script ran out of answers at: " + prompt)
